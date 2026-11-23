@@ -102,6 +102,12 @@ def test_state_age_check_disabled_with_zero(conf_dir, tmp_path):
     assert load_config(load_state=True).state.last_set_brightness == 42
 
 
+def test_unreadable_config_file_is_warned_about(conf_dir, tmp_path, caplog):
+    (conf_dir / "c.json").symlink_to(tmp_path / "hidden" / "c.json")
+    assert load_config().brightness_step == Conf().brightness_step
+    assert "c.json] is not a readable file" in caplog.text
+
+
 def test_missing_state_file_yields_default_state(conf_dir, tmp_path):
     write_json(conf_dir / "c.json", {"state_f_path": str(tmp_path / "nope.json")})
     assert load_config(load_state=True).state == State()
@@ -122,8 +128,17 @@ async def test_write_state_roundtrip(conf_dir, tmp_path):
 
 
 async def test_write_state_failure_is_swallowed(tmp_path):
-    conf = Conf(state=State(), state_f_path=str(tmp_path / "missing-dir" / "state.json"))
+    not_a_dir = tmp_path / "file"
+    not_a_dir.write_text("")
+    conf = Conf(state=State(), state_f_path=str(not_a_dir / "state.json"))
     await write_state(conf)  # must not raise
+
+
+async def test_write_state_creates_missing_dir(tmp_path):
+    state_f = tmp_path / "missing-dir" / "state.json"
+    conf = Conf(state=State(), state_f_path=str(state_f))
+    await write_state(conf)
+    assert State.model_validate_json(state_f.read_bytes()).timestamp > 0
 
 
 @pytest.mark.parametrize(

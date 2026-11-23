@@ -3,6 +3,18 @@
 
 - replace abandoned desktop-notify & dbus-next dependencies with dbus-fast;
   fixes daemon failing to start on Python 3.15
+- move default state file from `$XDG_CACHE_HOME/bctld.state` to
+  `$XDG_CACHE_HOME/bctl/bctld.state`; its parent dir is now created if missing.
+  Previously persisted state at the old location is not migrated
+- move daemon single-instance lock file from `/tmp` to
+  `$XDG_RUNTIME_DIR/bctl/bctld.lock`, so it's also honored when the daemon
+  runs with systemd's `PrivateTmp=`
+- fix daemon termination (SIGTERM/SIGINT or `bctl kill`) logging an
+  "unhandled exception during asyncio.run() shutdown" error
+- failing desktop notifications (e.g. session bus unreachable, or notification
+  server not responding within 5s) are now logged instead of crashing the daemon
+- log a warning for config files that can't be read (e.g. dangling symlinks)
+  instead of silently ignoring them
 
 
 ## 0.0.12 (2026-04-27)

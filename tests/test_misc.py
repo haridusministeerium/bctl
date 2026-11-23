@@ -59,7 +59,12 @@ class FakeBus:
 
     async def connect(self) -> "FakeBus":
         self.connected = True
+        self.disconnected = False
         return self
+
+    def disconnect(self) -> None:
+        self.connected = False
+        self.disconnected = True
 
     async def call(self, msg: Message) -> SimpleNamespace:
         self.sent.append(msg)
@@ -112,7 +117,30 @@ async def test_notify_err_respects_on_fatal_err(bus):
     assert bus.sent == []
 
 
-async def test_notify_error_reply_raises(bus):
+async def test_notify_error_reply_is_logged_not_raised(bus, caplog):
     bus.reply_type = MessageType.ERROR
-    with pytest.raises(RuntimeError, match="org.x.Err"):
-        await Notif(NotifyConf()).notify_change(50)
+    notif = Notif(NotifyConf())
+    await notif.notify_change(50)
+    assert "org.x.Err" in caplog.text
+    assert notif._bus is None  # dropped, so next notification reconnects
+    assert bus.disconnected
+
+
+async def test_notify_timeout_is_logged_not_raised(bus, monkeypatch, caplog):
+    async def hang(msg):
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(notify_mod, "NOTIF_TIMEOUT_SEC", 0.01)
+    monkeypatch.setattr(bus, "call", hang)
+    await Notif(NotifyConf()).notify_change(50)
+    assert "TimeoutError" in caplog.text
+
+
+async def test_notify_bus_connect_failure_is_logged_not_raised(monkeypatch, caplog):
+    class NoBus:
+        async def connect(self):
+            raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(notify_mod, "MessageBus", NoBus)
+    await Notif(NotifyConf()).notify_err(RuntimeError("x"))
+    assert "FileNotFoundError" in caplog.text

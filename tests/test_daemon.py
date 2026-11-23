@@ -9,7 +9,7 @@ from bctl import daemon
 from bctl.common import SOCKET_PATH, Opts
 from bctl.config import Conf, GetStrategy, State
 from bctl.display import DisplayType
-from bctl.exceptions import CmdErr, FatalErr, PayloadErr
+from bctl.exceptions import CmdErr, ExitableErr, FatalErr, PayloadErr
 
 
 @pytest.fixture
@@ -87,9 +87,10 @@ class TestExecuteTasks:
 
     @pytest.mark.parametrize("task, code", [(["kill"], 0), (["kill", 3], 3)])
     async def test_kill(self, env, task, code):
-        with pytest.raises(SystemExit) as exc:
+        with pytest.raises(ExitableErr) as exc:
             await daemon.execute_tasks([task])
-        assert exc.value.code == code
+        assert exc.value.exit_code == code
+        assert not exc.value.notify
 
     async def test_unknown_task_is_ignored(self, env):
         await daemon.execute_tasks([["bogus", 1]])

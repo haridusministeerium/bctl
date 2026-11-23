@@ -1,3 +1,7 @@
+import asyncio
+import logging
+from contextlib import suppress
+from logging import Logger
 from typing import Any
 
 from dbus_fast import Message, MessageType, Variant
@@ -5,7 +9,12 @@ from dbus_fast.aio import MessageBus
 
 from bctl.config import NotifyConf, NotifyIconConf
 
+LOGGER: Logger = logging.getLogger(__name__)
+
 APP_NAME = "bctld"
+# notifications are sent while holding the daemon's display LOCK, so a hung
+# notification server must not stall brightness changes for long:
+NOTIF_TIMEOUT_SEC = 5
 # spec @ https://specifications.freedesktop.org/notification-spec/latest/
 NOTIF_BUS = "org.freedesktop.Notifications"
 NOTIF_PATH = "/org/freedesktop/Notifications"
@@ -37,6 +46,23 @@ class Notif:
         return i_root + icon
 
     async def _notify(
+        self, summary: str, body: str, icon: str, hints: dict[str, Variant], timeout_ms: int
+    ) -> None:
+        # a failed notification must not take the daemon down with it:
+        try:
+            async with asyncio.timeout(NOTIF_TIMEOUT_SEC):
+                await self._send(summary, body, icon, hints, timeout_ms)
+        except Exception as e:  # noqa: BLE001
+            LOGGER.error(f"desktop notification failed: {e!r}")
+            self._reset_bus()
+
+    def _reset_bus(self) -> None:
+        if self._bus is not None:
+            with suppress(Exception):
+                self._bus.disconnect()
+            self._bus = None
+
+    async def _send(
         self, summary: str, body: str, icon: str, hints: dict[str, Variant], timeout_ms: int
     ) -> None:
         if self._bus is None or not self._bus.connected:

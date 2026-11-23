@@ -153,7 +153,7 @@ class Conf(BaseModel):
     fatal_exit_code: PositiveInt = 100  # exit code signifying fatal exit that should not be retried/restarted;
                                         # you might want to use this value in systemd unit file w/ RestartPreventExitStatus config
     sim: SimConf | None = None  # simulation config, will be set by sim client
-    state_f_path: str = f"{CACHE_PATH}/bctld.state"  # state that should survive restarts are stored here
+    state_f_path: str = f"{CACHE_PATH}/bctl/bctld.state"  # state that should survive restarts are stored here
     state: State = State()  # will be read in from state_f_path
     max_state_age_sec: NonNegativeInt = 60  # only use persisted state if it's younger than this; 0 to always use state regardless of its age
 
@@ -223,6 +223,7 @@ async def write_state(conf: Conf) -> None:
     LOGGER.debug("storing state...")
     try:
         payload = conf.state.model_dump_json(indent=2)
+        os.makedirs(os.path.dirname(conf.state_f_path), exist_ok=True)
         async with aiof.open(conf.state_f_path, mode="w") as f:
             await f.write(payload)
         LOGGER.debug("...state stored")
@@ -244,6 +245,8 @@ def _read_json_bytes_from_file(file_loc: str) -> bytes:
 
 def _read_dict_from_file(file_loc: str) -> dict[str, Any]:
     if not (os.path.isfile(file_loc) and os.access(file_loc, os.R_OK)):
+        # e.g. a dangling symlink, or its target hidden by a sandbox:
+        LOGGER.warning(f"config file [{file_loc}] is not a readable file, ignoring it")
         return {}
 
     try:

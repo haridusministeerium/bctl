@@ -18,6 +18,7 @@ from retry_deco import OnErrOpts, RetryAsync
 from tendo import singleton
 
 from bctl.common import (
+    RUNTIME_PATH,
     SOCKET_PATH,
     Opts,
     assert_cmd_exist,
@@ -203,10 +204,13 @@ async def execute_tasks(tasks: list[list]) -> None:
                 init_retry = get_retry(retry, sleep, on_exhaustion=True)
             case ["sync"]:
                 sync = True
+            # don't sys.exit() here: SystemExit raised in a task escapes the event loop
+            # and gets re-raised by the TaskGroup during asyncio.run() shutdown; let
+            # run() handle the exit instead:
             case ["kill"]:
-                sys.exit(0)
+                raise ExitableErr("termination requested", exit_code=0, notify=False)
             case ["kill", code]:
-                sys.exit(code)
+                raise ExitableErr("termination requested", exit_code=code, notify=False)
             case _:
                 LOGGER.error(f"unexpected task {t}")
 
@@ -611,7 +615,7 @@ def main(debug: bool, load_state: bool, sim_conf: SimConf | None = None) -> None
 
     # sys.excepthook = root_exception_handler
 
-    SINGLETON_LOCK = singleton.SingleInstance()
+    SINGLETON_LOCK = singleton.SingleInstance(lockfile=f"{RUNTIME_PATH}/bctld.lock")
     TASK_QUEUE = asyncio.Queue()
     LOCK = Lock()
 
