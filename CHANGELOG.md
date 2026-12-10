@@ -1,4 +1,4 @@
-## 0.0.13 (unreleased)
+## 0.0.13 (2026-12-10)
 ----------------------
 
 - replace abandoned desktop-notify & dbus-next dependencies with dbus-fast;
